@@ -1,0 +1,44 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# Viskotu KYC Micro-API — Python Dependencies
+# Pinned to exact versions for reproducible production builds.
+# ──────────────────────────────────────────────────────────────────────────────
+
+# ── Web Framework ──────────────────────────────────────────────────────────────
+fastapi==0.115.5
+uvicorn[standard]==0.32.1
+python-multipart==0.0.12     # required for form/file uploads
+
+# ── Pydantic (V2 required) ─────────────────────────────────────────────────────
+pydantic==2.10.3
+pydantic-settings==2.6.1
+
+# ── DeepFace & its CV/ML runtime dependencies ─────────────────────────────────
+deepface==0.0.93
+tensorflow==2.17.0            # or tf-cpu for CPU-only containers (see Dockerfile)
+keras==3.7.0
+# Face detection backends (optional — install what you need)
+# mtcnn==0.1.1
+# retina-face==0.0.17         # required for retinaface detector (recommended)
+retina-face==0.0.17
+
+# ── PaddleOCR ─────────────────────────────────────────────────────────────────
+paddlepaddle==2.6.2           # CPU-only; use paddlepaddle-gpu for CUDA
+paddleocr==2.9.1
+
+# ── Computer Vision ───────────────────────────────────────────────────────────
+opencv-python-headless==4.10.0.84   # headless = no GUI deps (perfect for Docker)
+numpy==1.26.4
+Pillow==11.0.0
+
+# ── HTTP Client (async URL image fetching) ────────────────────────────────────
+httpx==0.28.1
+
+# ── System / Process Monitoring ───────────────────────────────────────────────
+psutil==6.1.1
+
+# ── Utilities ─────────────────────────────────────────────────────────────────
+python-dotenv==1.0.1          # .env file support (pydantic-settings also uses this)
+
+# ── Optional: Observability / Telemetry ───────────────────────────────────────
+# opentelemetry-sdk==1.28.0
+# prometheus-fastapi-instrumentator==7.0.0
