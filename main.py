@@ -26,9 +26,12 @@ os.environ["KMP_DUPLICATE_LIB_OK"] = "True"
 os.environ["OMP_NUM_THREADS"] = "1"
 
 import psutil
-from fastapi import FastAPI, HTTPException, Request, status
+from fastapi import FastAPI, HTTPException, Request, status, Security, Depends
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, FileResponse
+from fastapi.security import APIKeyHeader
+from fastapi.openapi.docs import get_swagger_ui_html
+from fastapi.staticfiles import StaticFiles
 
 from config import settings
 from routers import analyze, ocr, verify
@@ -100,6 +103,7 @@ app = FastAPI(
         "All images are processed **in-memory only** — zero disk writes, zero PII storage."
     ),
     debug=settings.debug,
+    docs_url=None,  # Disabled to use custom Swagger UI with favicon
     lifespan=lifespan,
     contact={"name": "Viskotu Team", "url": "https://viskotu.com"},
     license_info={"name": "Proprietary"},
@@ -120,6 +124,23 @@ app = FastAPI(
     ],
 )
 
+app.mount("/static", StaticFiles(directory="static"), name="static")
+
+@app.get("/favicon.ico", include_in_schema=False)
+async def favicon():
+    return FileResponse("static/favicon.ico")
+
+@app.get("/docs", include_in_schema=False)
+async def custom_swagger_ui_html():
+    return get_swagger_ui_html(
+        openapi_url=app.openapi_url,
+        title=app.title + " - Swagger UI",
+        oauth2_redirect_url=app.swagger_ui_oauth2_redirect_url,
+        swagger_js_url="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui-bundle.js",
+        swagger_css_url="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui.css",
+        swagger_favicon_url="/favicon.ico",
+    )
+
 # =========================================================================== #
 #  CORS Middleware
 # =========================================================================== #
@@ -133,46 +154,38 @@ app.add_middleware(
 )
 
 # =========================================================================== #
-#  X-API-Key Security Middleware
+#  X-API-Key Security Dependency
 #  ─────────────────────────────
-#  Lightweight key-gate middleware.  In production, replace or augment this
+#  Lightweight key-gate dependency. In production, replace or augment this
 #  with an API Gateway (Kong, AWS API GW, Unkey) that performs rate-limiting
 #  and per-key billing.
 # =========================================================================== #
 
-EXCLUDED_PATHS = {"/health", "/docs", "/redoc", "/openapi.json"}
+api_key_header_scheme = APIKeyHeader(name=settings.api_key_header, auto_error=False)
 
-
-@app.middleware("http")
-async def api_key_middleware(request: Request, call_next):
+async def verify_api_key(api_key: str = Security(api_key_header_scheme)):
     """
-    Enforce X-API-Key on all routes except health/docs endpoints.
-    Returns HTTP 401 if the key is missing or HTTP 403 if invalid.
+    Enforce X-API-Key on protected routes.
+    Raises HTTP 401 if the key is missing or HTTP 403 if invalid.
     """
-    if request.url.path in EXCLUDED_PATHS or request.method == "OPTIONS":
-        return await call_next(request)
-
-    api_key = request.headers.get(settings.api_key_header)
-
     if not api_key:
-        return JSONResponse(
+        raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            content={
+            detail={
                 "code": "MISSING_API_KEY",
                 "message": f"Header '{settings.api_key_header}' is required.",
             },
         )
 
     if api_key not in settings.api_key_set:
-        return JSONResponse(
+        raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            content={
+            detail={
                 "code": "INVALID_API_KEY",
                 "message": "The provided API key is not valid.",
             },
         )
-
-    return await call_next(request)
+    return api_key
 
 
 # =========================================================================== #
@@ -208,9 +221,9 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
 #  Router Registration
 # =========================================================================== #
 
-app.include_router(verify.router)
-app.include_router(ocr.router)
-app.include_router(analyze.router)
+app.include_router(verify.router, dependencies=[Depends(verify_api_key)])
+app.include_router(ocr.router, dependencies=[Depends(verify_api_key)])
+app.include_router(analyze.router, dependencies=[Depends(verify_api_key)])
 
 # =========================================================================== #
 #  Health Endpoint
