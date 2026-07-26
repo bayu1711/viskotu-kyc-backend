@@ -74,13 +74,13 @@ class Settings(BaseSettings):
         description="Distance metric for face verification (cosine | euclidean | euclidean_l2)",
     )
     # When True, DeepFace won't raise if no face is detected
-    enforce_face_detection: bool = Field(default=False)
+    enforce_face_detection: bool = Field(default=True)
 
     # ------------------------------------------------------------------ #
     # PaddleOCR
     # ------------------------------------------------------------------ #
     ocr_lang: str = Field(default="en", description="PaddleOCR language pack to load")
-    ocr_use_angle_cls: bool = Field(default=True, description="Enable text-angle classification")
+    ocr_use_angle_cls: bool = Field(default=False, description="Enable text-angle classification")
     ocr_use_gpu: bool = Field(default=False, description="Use GPU for PaddleOCR (requires CUDA paddle)")
 
     # ------------------------------------------------------------------ #

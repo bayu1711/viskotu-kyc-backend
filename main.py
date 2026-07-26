@@ -14,11 +14,16 @@ Responsibilities:
 
 from __future__ import annotations
 
+import os
 import gc
 import logging
 import time
 from contextlib import asynccontextmanager
 from typing import Any
+
+# Fix for PaddleOCR / OpenMP crash on macOS (libc++abi: terminating due to uncaught exception of type std::__1::system_error)
+os.environ["KMP_DUPLICATE_LIB_OK"] = "True"
+os.environ["OMP_NUM_THREADS"] = "1"
 
 import psutil
 from fastapi import FastAPI, HTTPException, Request, status
@@ -60,21 +65,12 @@ async def lifespan(app: FastAPI):
 
     t0 = time.perf_counter()
 
-    # Pre-load DeepFace (ArcFace + FaceNet are most commonly used)
+    # Pre-load DeepFace (ArcFace is most commonly used) and EasyOCR
     try:
-        face_service.preload_models(["ArcFace", "FaceNet"])
+        face_service.preload_models(["ArcFace"])
+        ocr_service.get_reader()
     except Exception as exc:  # noqa: BLE001
-        logger.error("DeepFace pre-loading encountered errors: %s", exc)
-
-    # Initialise PaddleOCR
-    try:
-        ocr_service.init_ocr_engine(
-            lang=settings.ocr_lang,
-            use_angle_cls=settings.ocr_use_angle_cls,
-            use_gpu=settings.ocr_use_gpu,
-        )
-    except Exception as exc:  # noqa: BLE001
-        logger.error("PaddleOCR initialisation encountered errors: %s", exc)
+        logger.error("ML model pre-loading encountered errors: %s", exc)
 
     elapsed = time.perf_counter() - t0
     logger.info("Model pre-loading completed in %.2f seconds.", elapsed)
@@ -241,7 +237,7 @@ async def health_check() -> HealthResponse:
 
     models_status: dict[str, bool] = {
         **face_service.get_models_loaded(),
-        "PaddleOCR": ocr_service.is_engine_loaded(),
+        "EasyOCR": ocr_service.is_engine_loaded(),
     }
 
     return HealthResponse(

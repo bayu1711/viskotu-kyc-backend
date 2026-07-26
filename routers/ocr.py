@@ -50,18 +50,6 @@ async def document_ocr(payload: OcrRequest) -> OcrResponse:
     """
 
     # ------------------------------------------------------------------ #
-    # Guard: ensure the OCR engine is ready
-    # ------------------------------------------------------------------ #
-    if not is_engine_loaded():
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail={
-                "code": "OCR_ENGINE_NOT_READY",
-                "message": "PaddleOCR engine is still initialising or failed to load.",
-            },
-        )
-
-    # ------------------------------------------------------------------ #
     # 1. Load image into memory
     # ------------------------------------------------------------------ #
     try:
@@ -77,7 +65,7 @@ async def document_ocr(payload: OcrRequest) -> OcrResponse:
     # 2. Run OCR inference
     # ------------------------------------------------------------------ #
     try:
-        result = run_ocr(img)
+        result = await run_ocr(img)
     except OcrServiceError as exc:
         logger.error("OCR service error: %s", exc, exc_info=True)
         raise HTTPException(

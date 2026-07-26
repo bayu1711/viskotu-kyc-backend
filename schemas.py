@@ -124,6 +124,76 @@ class FaceVerifyResponse(BaseModel):
     distance_metric: str
 
 
+class FaceVerifyEnsembleRequest(BaseModel):
+    """
+    Compare two face images against multiple models concurrently and aggregate results.
+    """
+    img1_base64: Optional[str] = Field(default=None, description="Base64-encoded image of face #1.")
+    img1_url: Optional[str] = Field(default=None, description="Public HTTPS URL of face image #1.")
+    img2_base64: Optional[str] = Field(default=None, description="Base64-encoded image of face #2.")
+    img2_url: Optional[str] = Field(default=None, description="Public HTTPS URL of face image #2.")
+    
+    models: list[str] = Field(
+        default=["ArcFace", "Facenet512", "VGG-Face"],
+        description=f"List of recognition models. Subset of: {sorted(SUPPORTED_FACE_MODELS)}"
+    )
+    detector_backend: str = Field(
+        default="retinaface",
+        description=f"Face detection backend. One of: {sorted(SUPPORTED_DETECTORS)}"
+    )
+    distance_metric: str = Field(
+        default="cosine",
+        description=f"Distance metric. One of: {sorted(SUPPORTED_METRICS)}"
+    )
+
+    @field_validator("models")
+    @classmethod
+    def validate_models(cls, v: list[str]) -> list[str]:
+        invalid = set(v) - SUPPORTED_FACE_MODELS
+        if invalid:
+            raise ValueError(f"Invalid models: {invalid}. Allowed: {sorted(SUPPORTED_FACE_MODELS)}")
+        if not v:
+            raise ValueError("At least one model must be specified.")
+        return v
+
+    @field_validator("detector_backend")
+    @classmethod
+    def validate_detector(cls, v: str) -> str:
+        if v not in SUPPORTED_DETECTORS:
+            raise ValueError(f"detector_backend must be one of {sorted(SUPPORTED_DETECTORS)}, got '{v}'")
+        return v
+
+    @field_validator("distance_metric")
+    @classmethod
+    def validate_metric(cls, v: str) -> str:
+        if v not in SUPPORTED_METRICS:
+            raise ValueError(f"distance_metric must be one of {sorted(SUPPORTED_METRICS)}, got '{v}'")
+        return v
+
+    @model_validator(mode="after")
+    def check_images_provided(self) -> "FaceVerifyEnsembleRequest":
+        has_img1 = bool(self.img1_base64) or bool(self.img1_url)
+        has_img2 = bool(self.img2_base64) or bool(self.img2_url)
+        if not has_img1:
+            raise ValueError("Provide either 'img1_base64' or 'img1_url' for image 1.")
+        if not has_img2:
+            raise ValueError("Provide either 'img2_base64' or 'img2_url' for image 2.")
+        if self.img1_base64 and self.img1_url:
+            raise ValueError("Provide only one of 'img1_base64' or 'img1_url', not both.")
+        if self.img2_base64 and self.img2_url:
+            raise ValueError("Provide only one of 'img2_base64' or 'img2_url', not both.")
+        return self
+
+
+class FaceVerifyEnsembleResponse(BaseModel):
+    """Structured result of a multi-model ensemble face verification."""
+    final_match: bool = Field(..., description="True if the majority of models matched")
+    average_confidence: float = Field(..., description="Mean similarity confidence across all models")
+    total_models_run: int = Field(..., description="Number of models executed")
+    positive_matches: int = Field(..., description="Number of models that voted for a match")
+    results: list[FaceVerifyResponse] = Field(..., description="Detailed breakdown of each model's result")
+
+
 # =========================================================================== #
 #  Document OCR  –  POST /api/v1/document/ocr
 # =========================================================================== #
