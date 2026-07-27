@@ -75,6 +75,7 @@ async def face_verify(payload: FaceVerifyRequest) -> FaceVerifyResponse:
             model_name=payload.model_name,
             detector_backend=payload.detector_backend,
             distance_metric=payload.distance_metric,
+            anti_spoofing=payload.anti_spoofing,
         )
     except FaceNotDetectedError as exc:
         logger.info("Face not detected: %s", exc)
@@ -156,6 +157,7 @@ async def face_verify_ensemble(payload: FaceVerifyEnsembleRequest) -> FaceVerify
                     model_name=m,
                     detector_backend=payload.detector_backend,
                     distance_metric=payload.distance_metric,
+                    anti_spoofing=payload.anti_spoofing,
                 )
             )
             results.append(FaceVerifyResponse(**res))

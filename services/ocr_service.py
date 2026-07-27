@@ -64,6 +64,36 @@ async def run_ocr(img: np.ndarray) -> Dict[str, Any]:
         full_text = "\n".join(full_text_list)
         avg_conf = sum(confidences) / len(confidences) if confidences else 0.0
         
+        # --- Structured Data Extraction ---
+        import re
+        
+        # 1. Name: naive extraction following "Name"
+        name_match = re.search(r'(?i)(name|surname|given names?)[\s:]*([A-Z\s]+)', full_text)
+        name = name_match.group(2).strip() if name_match else None
+        
+        # 2. DOB: DD/MM/YYYY or YYYY-MM-DD
+        dob_match = re.search(r'\b(\d{2}[-/]\d{2}[-/]\d{4}|\d{4}[-/]\d{2}[-/]\d{2})\b', full_text)
+        dob = dob_match.group(1) if dob_match else None
+        
+        # 3. Document Number: 8-12 alphanumeric
+        # Filter out matches that are just dates or common words by ensuring it has letters and numbers if possible, 
+        # or just grab the first long alphanumeric string that isn't a date.
+        doc_match = re.search(r'\b([A-Z0-9]{8,12})\b', re.sub(r'\b(\d{2}[-/]\d{2}[-/]\d{4})\b', '', full_text))
+        doc_number = doc_match.group(1) if doc_match else None
+        
+        # 4. Gender
+        gender_match = re.search(r'\b(M|F|Male|Female|Sex[\s:]*[MF])\b', full_text, re.IGNORECASE)
+        gender = gender_match.group(1).upper() if gender_match else None
+        if gender and "SEX" in gender:
+            gender = gender.split()[-1].strip(":")
+            
+        structured_data = {
+            "name": name,
+            "dob": dob,
+            "document_number": doc_number,
+            "gender": gender
+        }
+        
         elapsed = time.time() - start_time
         logger.info(f"OCR completed in {elapsed:.2f}s. Extracted {len(text_blocks)} blocks.")
         
@@ -71,7 +101,8 @@ async def run_ocr(img: np.ndarray) -> Dict[str, Any]:
             "text_blocks": text_blocks,
             "full_text": full_text,
             "average_confidence": avg_conf,
-            "total_blocks": len(text_blocks)
+            "total_blocks": len(text_blocks),
+            "structured_data": structured_data
         }
     
     except Exception as e:

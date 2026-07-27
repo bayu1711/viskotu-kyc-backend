@@ -71,6 +71,10 @@ class FaceVerifyRequest(BaseModel):
         default="cosine",
         description=f"Distance metric. One of: {sorted(SUPPORTED_METRICS)}",
     )
+    anti_spoofing: bool = Field(
+        default=False,
+        description="If True, performs liveness detection to ensure the image is a real person and not a photo/screen.",
+    )
 
     @field_validator("model_name")
     @classmethod
@@ -122,6 +126,8 @@ class FaceVerifyResponse(BaseModel):
     model_used: str
     detector_used: str
     distance_metric: str
+    is_real: Optional[bool] = Field(default=None, description="True if the face passed liveness detection (only if anti_spoofing=True)")
+    antispoof_score: Optional[float] = Field(default=None, description="Confidence score of the liveness detection")
 
 
 class FaceVerifyEnsembleRequest(BaseModel):
@@ -144,6 +150,10 @@ class FaceVerifyEnsembleRequest(BaseModel):
     distance_metric: str = Field(
         default="cosine",
         description=f"Distance metric. One of: {sorted(SUPPORTED_METRICS)}"
+    )
+    anti_spoofing: bool = Field(
+        default=False,
+        description="If True, performs liveness detection to ensure the image is a real person and not a photo/screen.",
     )
 
     @field_validator("models")
@@ -232,6 +242,14 @@ class OcrTextBlock(BaseModel):
     )
 
 
+class OcrStructuredData(BaseModel):
+    """Best-effort regex extraction of common KYC fields."""
+    name: Optional[str] = Field(default=None, description="Extracted full name")
+    dob: Optional[str] = Field(default=None, description="Extracted date of birth (DD/MM/YYYY or YYYY-MM-DD)")
+    document_number: Optional[str] = Field(default=None, description="Extracted document or passport number")
+    gender: Optional[str] = Field(default=None, description="Extracted gender (M/F)")
+
+
 class OcrResponse(BaseModel):
     """Structured OCR result."""
     text_blocks: list[OcrTextBlock] = Field(..., description="All detected text blocks")
@@ -240,6 +258,7 @@ class OcrResponse(BaseModel):
         ..., description="Mean confidence across all blocks", ge=0.0, le=1.0
     )
     total_blocks: int = Field(..., description="Number of text blocks detected")
+    structured_data: OcrStructuredData = Field(..., description="Best-effort regex extraction of KYC fields")
 
 
 # =========================================================================== #
@@ -263,6 +282,10 @@ class FaceAnalyzeRequest(BaseModel):
     actions: list[str] = Field(
         default=["age", "gender", "race", "emotion"],
         description="Attributes to analyse. Subset of: ['age', 'gender', 'race', 'emotion']",
+    )
+    anti_spoofing: bool = Field(
+        default=False,
+        description="If True, performs liveness detection to ensure the image is a real person and not a photo/screen.",
     )
 
     @field_validator("detector_backend")
@@ -322,6 +345,8 @@ class FaceAnalysisResult(BaseModel):
     gender: Optional[GenderResult] = None
     race: Optional[RaceResult] = None
     emotion: Optional[EmotionResult] = None
+    is_real: Optional[bool] = Field(default=None, description="True if the face passed liveness detection (only if anti_spoofing=True)")
+    antispoof_score: Optional[float] = Field(default=None, description="Confidence score of the liveness detection")
 
 
 class FaceAnalyzeResponse(BaseModel):

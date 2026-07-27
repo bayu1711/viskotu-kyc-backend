@@ -34,9 +34,12 @@ from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.staticfiles import StaticFiles
 
 from config import settings
-from routers import analyze, ocr, verify
+from routers import analyze, ocr, verify, admin
 from schemas import ErrorDetail, HealthResponse
 from services import face_service, ocr_service
+from database import init_db, get_db, APIKey, SystemConfig
+from sqlalchemy.orm import Session
+import json
 
 # =========================================================================== #
 #  Logging
@@ -64,6 +67,8 @@ async def lifespan(app: FastAPI):
     """
     # ----- STARTUP -----
     logger.info("═══ Viskotu KYC Service starting up ═══")
+    logger.info("Initializing database...")
+    init_db()
     logger.info("Pre-loading ML models — this may take a moment on first run …")
 
     t0 = time.perf_counter()
@@ -126,6 +131,15 @@ app = FastAPI(
 
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
+@app.get("/", tags=["System"], summary="API Root Homepage")
+async def root():
+    return {
+        "message": "Welcome to the Viskotu KYC Micro-API",
+        "docs_url": "/docs",
+        "health_url": "/health",
+        "status": "online"
+    }
+
 @app.get("/favicon.ico", include_in_schema=False)
 async def favicon():
     return FileResponse("static/favicon.ico")
@@ -145,6 +159,16 @@ async def custom_swagger_ui_html():
 #  CORS Middleware
 # =========================================================================== #
 
+from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi.util import get_remote_address
+from slowapi.errors import RateLimitExceeded
+from slowapi.middleware import SlowAPIMiddleware
+
+limiter = Limiter(key_func=get_remote_address, default_limits=["10/minute"])
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+app.add_middleware(SlowAPIMiddleware)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
@@ -163,7 +187,10 @@ app.add_middleware(
 
 api_key_header_scheme = APIKeyHeader(name=settings.api_key_header, auto_error=False)
 
-async def verify_api_key(api_key: str = Security(api_key_header_scheme)):
+async def verify_api_key(
+    api_key: str = Security(api_key_header_scheme),
+    db: Session = Depends(get_db)
+):
     """
     Enforce X-API-Key on protected routes.
     Raises HTTP 401 if the key is missing or HTTP 403 if invalid.
@@ -177,7 +204,9 @@ async def verify_api_key(api_key: str = Security(api_key_header_scheme)):
             },
         )
 
-    if api_key not in settings.api_key_set:
+    db_key = db.query(APIKey).filter(APIKey.key == api_key, APIKey.is_active == True).first()
+    
+    if not db_key and api_key not in settings.api_key_set:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail={
@@ -224,6 +253,12 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
 app.include_router(verify.router, dependencies=[Depends(verify_api_key)])
 app.include_router(ocr.router, dependencies=[Depends(verify_api_key)])
 app.include_router(analyze.router, dependencies=[Depends(verify_api_key)])
+app.include_router(admin.router)
+
+@app.get("/config", tags=["System"])
+async def get_public_config(db: Session = Depends(get_db)):
+    configs = db.query(SystemConfig).all()
+    return {c.key: json.loads(c.value) for c in configs}
 
 # =========================================================================== #
 #  Health Endpoint

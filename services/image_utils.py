@@ -58,6 +58,19 @@ def _decode_bytes_to_bgr(raw_bytes: bytes) -> np.ndarray:
     if img is None:
         raise ImageLoadError("cv2.imdecode returned None — the bytes do not represent a valid image.")
 
+    # Max resolution check (16 Megapixels) to prevent OOM attacks
+    if img.shape[0] * img.shape[1] > 16_000_000:
+        raise ImageLoadError(f"Image resolution {img.shape[1]}x{img.shape[0]} exceeds the 16MP limit.")
+
+    # Downsample large images for performance (Max 1920 on longest edge)
+    max_dim = 1920
+    h, w = img.shape[:2]
+    if h > max_dim or w > max_dim:
+        scale = max_dim / max(h, w)
+        new_w, new_h = int(w * scale), int(h * scale)
+        img = cv2.resize(img, (new_w, new_h), interpolation=cv2.INTER_AREA)
+        logger.debug("Resized image from %dx%d to %dx%d", w, h, new_w, new_h)
+
     return img
 
 

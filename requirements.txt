@@ -7,3 +7,5 @@ deepface>=0.0.79
 opencv-python-headless>=4.8.0
 numpy
 easyocr
+sqlalchemy>=2.0.0
+psycopg2-binary>=2.9.9

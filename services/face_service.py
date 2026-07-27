@@ -107,6 +107,7 @@ def verify_faces(
     model_name: str = "ArcFace",
     detector_backend: str = "retinaface",
     distance_metric: str = "cosine",
+    anti_spoofing: bool = False,
 ) -> dict:
     """
     Verify whether two face images belong to the same person.
@@ -135,6 +136,38 @@ def verify_faces(
     rgb2 = _bgr_to_rgb(img2)
 
     try:
+        faces1 = df.extract_faces(img_path=rgb1, detector_backend=detector_backend, enforce_detection=settings.enforce_face_detection, anti_spoofing=anti_spoofing)
+        if len(faces1) > 1:
+            raise FaceServiceError("Multiple faces detected in Image 1. Please provide an image with exactly one face.")
+        
+        faces2 = df.extract_faces(img_path=rgb2, detector_backend=detector_backend, enforce_detection=settings.enforce_face_detection, anti_spoofing=anti_spoofing)
+        if len(faces2) > 1:
+            raise FaceServiceError("Multiple faces detected in Image 2. Please provide an image with exactly one face.")
+
+        is_real = None
+        antispoof_score = None
+        if anti_spoofing:
+            f1_real = faces1[0].get("is_real", True)
+            f2_real = faces2[0].get("is_real", True)
+            f1_score = faces1[0].get("antispoof_score", 0.0)
+            f2_score = faces2[0].get("antispoof_score", 0.0)
+            
+            is_real = bool(f1_real and f2_real)
+            antispoof_score = float(min(f1_score, f2_score))
+            
+            if not is_real:
+                return {
+                    "match": False,
+                    "distance": 1.0,
+                    "threshold": 0.0,
+                    "similarity_confidence": 0.0,
+                    "model_used": model_name,
+                    "detector_used": detector_backend,
+                    "distance_metric": distance_metric,
+                    "is_real": False,
+                    "antispoof_score": round(antispoof_score, 4),
+                }
+
         result = df.verify(
             img1_path=rgb1,
             img2_path=rgb2,
@@ -143,9 +176,21 @@ def verify_faces(
             distance_metric=distance_metric,
             enforce_detection=settings.enforce_face_detection,
             align=True,
+            anti_spoofing=anti_spoofing,
         )
     except ValueError as exc:
-        # DeepFace raises ValueError when no face is found
+        if "Spoof detected" in str(exc):
+            return {
+                "match": False,
+                "distance": 1.0,
+                "threshold": 0.0,
+                "similarity_confidence": 0.0,
+                "model_used": model_name,
+                "detector_used": detector_backend,
+                "distance_metric": distance_metric,
+                "is_real": False,
+                "antispoof_score": 0.0,
+            }
         raise FaceNotDetectedError(f"Face not detected: {exc}") from exc
     except Exception as exc:
         raise FaceServiceError(f"DeepFace verify failed: {exc}") from exc
@@ -177,6 +222,8 @@ def verify_faces(
         "model_used": model_name,
         "detector_used": detector_backend,
         "distance_metric": distance_metric,
+        "is_real": is_real,
+        "antispoof_score": round(antispoof_score, 4) if antispoof_score is not None else None,
     }
 
 
@@ -184,6 +231,7 @@ def analyze_face(
     img: np.ndarray,
     actions: list[str] | None = None,
     detector_backend: str = "retinaface",
+    anti_spoofing: bool = False,
 ) -> list[dict]:
     """
     Analyse facial attributes for all faces detected in the image.
@@ -215,10 +263,18 @@ def analyze_face(
             actions=actions,
             detector_backend=detector_backend,
             enforce_detection=settings.enforce_face_detection,
+            anti_spoofing=anti_spoofing,
             align=True,
             silent=True,
         )
     except ValueError as exc:
+        if "Spoof detected" in str(exc):
+            return [{
+                "face_index": 0,
+                "face_region": {"x": 0, "y": 0, "w": 0, "h": 0},
+                "is_real": False,
+                "antispoof_score": 0.0,
+            }]
         raise FaceNotDetectedError(f"Face not detected: {exc}") from exc
     except Exception as exc:
         raise FaceServiceError(f"DeepFace analyze failed: {exc}") from exc
@@ -268,6 +324,10 @@ def analyze_face(
                 if isinstance(emotion_raw, dict)
                 else {},
             }
+            
+        if anti_spoofing:
+            entry["is_real"] = face_data.get("is_real", True)
+            entry["antispoof_score"] = round(float(face_data.get("antispoof_score", 0.0)), 4)
 
         output.append(entry)
 

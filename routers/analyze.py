@@ -79,6 +79,7 @@ async def face_analyze(payload: FaceAnalyzeRequest) -> FaceAnalyzeResponse:
             img=img,
             actions=payload.actions,
             detector_backend=payload.detector_backend,
+            anti_spoofing=payload.anti_spoofing,
         )
     except FaceNotDetectedError as exc:
         logger.info("Face not detected: %s", exc)

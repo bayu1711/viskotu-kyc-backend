@@ -47,6 +47,18 @@ class Settings(BaseSettings):
         return {k.strip() for k in self.valid_api_keys.split(",") if k.strip()}
 
     # ------------------------------------------------------------------ #
+    # Database
+    # ------------------------------------------------------------------ #
+    database_url: str = Field(
+        default="sqlite:///./viskotu.db",
+        description="Database connection string",
+    )
+    admin_token: str = Field(
+        default="super-secret-admin-token",
+        description="Static token to access admin endpoints",
+    )
+
+    # ------------------------------------------------------------------ #
     # CORS
     # ------------------------------------------------------------------ #
     cors_origins: str = Field(
