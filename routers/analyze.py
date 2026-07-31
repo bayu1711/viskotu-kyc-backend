@@ -146,6 +146,8 @@ async def face_analyze(payload: FaceAnalyzeRequest) -> FaceAnalyzeResponse:
                 gender=gender_obj,
                 race=race_obj,
                 emotion=emotion_obj,
+                is_real=face_data.get("is_real"),
+                antispoof_score=face_data.get("antispoof_score"),
             )
         )
 
