@@ -250,6 +250,21 @@ class OcrStructuredData(BaseModel):
     gender: Optional[str] = Field(default=None, description="Extracted gender (M/F)")
 
 
+class OcrMrzData(BaseModel):
+    """Parsed data from Machine Readable Zone (MRZ) if present."""
+    mrz_type: str = Field(..., description="MRZ Type (TD1, TD2, TD3, MRVA, MRVB)")
+    document_type: str = Field(..., description="Document type code (e.g. 'P' for passport, 'I' for ID)")
+    country: str = Field(..., description="Issuing country code (3 letters)")
+    document_number: str
+    surname: str
+    given_names: str
+    nationality: str
+    date_of_birth: str = Field(..., description="Format: YYMMDD")
+    sex: str = Field(..., description="M, F, or unspecified")
+    expiration_date: str = Field(..., description="Format: YYMMDD")
+    personal_number: Optional[str] = None
+
+
 class OcrResponse(BaseModel):
     """Structured OCR result."""
     text_blocks: list[OcrTextBlock] = Field(..., description="All detected text blocks")
@@ -259,6 +274,7 @@ class OcrResponse(BaseModel):
     )
     total_blocks: int = Field(..., description="Number of text blocks detected")
     structured_data: OcrStructuredData = Field(..., description="Best-effort regex extraction of KYC fields")
+    mrz_data: Optional[OcrMrzData] = Field(default=None, description="Structured data parsed from the MRZ lines, if detected.")
 
 
 # =========================================================================== #

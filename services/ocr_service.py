@@ -94,6 +94,80 @@ async def run_ocr(img: np.ndarray) -> Dict[str, Any]:
             "gender": gender
         }
         
+        # --- MRZ Extraction ---
+        mrz_data_dict = None
+        
+        try:
+            from mrz.checker.td1 import TD1CodeChecker
+            from mrz.checker.td2 import TD2CodeChecker
+            from mrz.checker.td3 import TD3CodeChecker
+            from mrz.checker.mrva import MRVACodeChecker
+            from mrz.checker.mrvb import MRVBCodeChecker
+            
+            # Find lines that are mostly MRZ characters
+            # MRZ lines are typically 30-44 chars long, contain uppercase letters, numbers, and many '<'
+            mrz_lines = []
+            for line in full_text_list:
+                cleaned = line.replace(" ", "").upper()
+                if len(cleaned) >= 25 and cleaned.count('<') >= 2:
+                    # Clean any non-MRZ characters (OCR noise like periods or commas)
+                    cleaned = re.sub(r'[^A-Z0-9<]', '<', cleaned)
+                    mrz_lines.append(cleaned)
+                    
+            if mrz_lines:
+                # Keep the last 2 or 3 lines as MRZ
+                if len(mrz_lines) > 3:
+                    mrz_lines = mrz_lines[-3:]
+                    
+                # Pad to standard lengths and try checkers
+                # TD1: 3 lines x 30
+                # TD2/MRVB: 2 lines x 36
+                # TD3/MRVA: 2 lines x 44
+                
+                checkers = []
+                if len(mrz_lines) >= 3:
+                    padded = "\n".join(l.ljust(30, '<')[:30] for l in mrz_lines[-3:])
+                    checkers.append(TD1CodeChecker(padded))
+                if len(mrz_lines) >= 2:
+                    padded_36 = "\n".join(l.ljust(36, '<')[:36] for l in mrz_lines[-2:])
+                    checkers.append(TD2CodeChecker(padded_36))
+                    checkers.append(MRVBCodeChecker(padded_36))
+                    
+                    padded_44 = "\n".join(l.ljust(44, '<')[:44] for l in mrz_lines[-2:])
+                    checkers.append(TD3CodeChecker(padded_44))
+                    checkers.append(MRVACodeChecker(padded_44))
+                    
+                parsed_fields = None
+                mrz_type = ""
+                
+                for checker in checkers:
+                    try:
+                        parsed = checker.fields()
+                        # If it didn't throw an exception, it's structurally valid enough for mrz package!
+                        parsed_fields = parsed
+                        mrz_type = type(checker).__name__.replace("CodeChecker", "")
+                        break
+                    except Exception:
+                        continue
+                        
+                if parsed_fields:
+                    mrz_data_dict = {
+                        "mrz_type": mrz_type,
+                        "document_type": getattr(parsed_fields, "document_type", ""),
+                        "country": getattr(parsed_fields, "country", ""),
+                        "document_number": getattr(parsed_fields, "document_number", ""),
+                        "surname": getattr(parsed_fields, "surname", ""),
+                        "given_names": getattr(parsed_fields, "name", getattr(parsed_fields, "given_names", "")),
+                        "nationality": getattr(parsed_fields, "nationality", ""),
+                        "date_of_birth": getattr(parsed_fields, "birth_date", ""),
+                        "sex": getattr(parsed_fields, "sex", ""),
+                        "expiration_date": getattr(parsed_fields, "expiry_date", ""),
+                        "personal_number": getattr(parsed_fields, "optional_data", ""),
+                    }
+        except Exception as e:
+            logger.warning(f"MRZ parsing error: {e}")
+            pass
+        
         elapsed = time.time() - start_time
         logger.info(f"OCR completed in {elapsed:.2f}s. Extracted {len(text_blocks)} blocks.")
         
@@ -102,7 +176,8 @@ async def run_ocr(img: np.ndarray) -> Dict[str, Any]:
             "full_text": full_text,
             "average_confidence": avg_conf,
             "total_blocks": len(text_blocks),
-            "structured_data": structured_data
+            "structured_data": structured_data,
+            "mrz_data": mrz_data_dict
         }
     
     except Exception as e:
