@@ -214,6 +214,11 @@ async def verify_api_key(
                 "message": "The provided API key is not valid.",
             },
         )
+        
+    if db_key:
+        db_key.usage_count += 1
+        db.commit()
+        
     return api_key
 
 

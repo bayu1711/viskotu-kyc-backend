@@ -31,6 +31,7 @@ class APIKeyResponse(BaseModel):
     key: str
     receipt_id: str
     is_active: bool
+    usage_count: int
 
 from typing import List, Union
 

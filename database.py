@@ -16,6 +16,7 @@ class APIKey(Base):
     receipt_id = Column(String, index=True, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
     is_active = Column(Boolean, default=True)
+    usage_count = Column(Integer, default=0, nullable=False)
 
 class SystemConfig(Base):
     __tablename__ = "system_config"
