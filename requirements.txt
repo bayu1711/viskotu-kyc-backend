@@ -10,3 +10,4 @@ easyocr
 sqlalchemy>=2.0.0
 psycopg2-binary>=2.9.9
 mrz>=0.6.0
+httpx>=0.24.0

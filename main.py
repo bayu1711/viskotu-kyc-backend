@@ -34,12 +34,22 @@ from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.staticfiles import StaticFiles
 
 from config import settings
-from routers import analyze, ocr, verify, admin
+from routers import analyze, ocr, verify, admin, billing
 from schemas import ErrorDetail, HealthResponse
 from services import face_service, ocr_service
 from database import init_db, get_db, APIKey, SystemConfig
 from sqlalchemy.orm import Session
 import json
+
+# =========================================================================== #
+#  Router Registration
+# =========================================================================== #
+
+app.include_router(verify.router, dependencies=[Depends(verify_api_key)])
+app.include_router(ocr.router, dependencies=[Depends(verify_api_key)])
+app.include_router(analyze.router, dependencies=[Depends(verify_api_key)])
+app.include_router(admin.router)
+app.include_router(billing.router, prefix="/api/v1")
 
 # =========================================================================== #
 #  Logging

@@ -104,6 +104,13 @@ class Settings(BaseSettings):
     )
     url_fetch_timeout_seconds: int = Field(default=10, description="HTTP timeout for URL image fetching")
 
+    # ------------------------------------------------------------------ #
+    # Paddle Billing
+    # ------------------------------------------------------------------ #
+    paddle_api_key: str = Field(default="mock_key", description="Paddle API Key (starts with pri_...)")
+    paddle_env: str = Field(default="sandbox", description="sandbox or production")
+    paddle_webhook_secret: str = Field(default="mock_secret", description="Paddle Webhook Secret Key")
+
 
 # Module-level singleton — import this everywhere
 settings = Settings()
