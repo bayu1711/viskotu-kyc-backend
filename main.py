@@ -42,16 +42,6 @@ from sqlalchemy.orm import Session
 import json
 
 # =========================================================================== #
-#  Router Registration
-# =========================================================================== #
-
-app.include_router(verify.router, dependencies=[Depends(verify_api_key)])
-app.include_router(ocr.router, dependencies=[Depends(verify_api_key)])
-app.include_router(analyze.router, dependencies=[Depends(verify_api_key)])
-app.include_router(admin.router)
-app.include_router(billing.router, prefix="/api/v1")
-
-# =========================================================================== #
 #  Logging
 # =========================================================================== #
 logging.basicConfig(
@@ -269,6 +259,7 @@ app.include_router(verify.router, dependencies=[Depends(verify_api_key)])
 app.include_router(ocr.router, dependencies=[Depends(verify_api_key)])
 app.include_router(analyze.router, dependencies=[Depends(verify_api_key)])
 app.include_router(admin.router)
+app.include_router(billing.router, prefix="/api/v1")
 
 @app.get("/config", tags=["System"])
 async def get_public_config(db: Session = Depends(get_db)):
